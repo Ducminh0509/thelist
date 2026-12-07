@@ -231,7 +231,7 @@
             </div>
 
             <!-- Lưới thẻ nhân vật (rounded-3xl) -->
-            <div id="profilesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div id="profilesGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
                 <!-- Render tự động qua JS -->
             </div>
 
@@ -390,6 +390,11 @@
                         </div>
                     </div>
 
+                    <button type="button" onclick="shareDossier()" class="mt-4 w-full px-4 py-3 rounded-2xl bg-slateDark border border-borderNoir hover:border-ivory/50 font-mono text-[11px] font-bold uppercase tracking-widest text-ivory flex items-center justify-center gap-2.5 transition active:scale-95">
+                        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg>
+                        <span>Chia sẻ hồ sơ</span>
+                    </button>
+
                     <div class="mt-8 pt-4 border-t border-borderNoir flex items-center justify-between">
                         <div class="flex gap-2"><button data-owner hidden id="editProfileBtn" class="px-3.5 py-2 rounded-2xl bg-void hover:bg-ivory hover:text-void border border-borderNoir font-mono text-[10px] uppercase tracking-wider text-mist transition">Sửa</button>
                         <button data-owner hidden id="deleteProfileBtn" class="px-3.5 py-2 rounded-2xl bg-void hover:bg-ivory hover:text-void border border-borderNoir font-mono text-[10px] uppercase tracking-wider text-mist transition flex items-center gap-2">
@@ -470,7 +475,7 @@
         const str = s => typeof s === 'string' ? s : '';
         const safeImg = s => str(s).startsWith('data:image/jpeg;base64,') && !/["'<>\s]/.test(s) ? s : '';
 
-        let auth = null, fb = null;
+        let auth = null, fb = null, hashHandled = false;
 
         async function connect() {
             const fail = () => { loadState = 'failed'; renderDossiers(); };
@@ -506,6 +511,7 @@
                     }).reverse();
                     loadState = 'ready';
                     renderDossiers();
+                    openFromHash();
                 }, fail);
             } catch (e) { fail(); }
         }
@@ -562,16 +568,16 @@
 
             emptyState.classList.add('hidden');
             grid.innerHTML = filtered.map(person => `
-                <article data-id="${escapeHtml(person.id)}" tabindex="0" class="dossier-card cursor-pointer group bg-obsidian border border-borderNoir hover:border-ivory/50 rounded-3xl overflow-hidden flex flex-col transition-all duration-500 shadow-2xl hover:-translate-y-1">
+                <article data-id="${escapeHtml(person.id)}" tabindex="0" class="dossier-card cursor-pointer group bg-obsidian border border-borderNoir hover:border-ivory/50 rounded-2xl sm:rounded-3xl overflow-hidden flex flex-col transition-all duration-500 shadow-2xl hover:-translate-y-1">
                     
                     <!-- Mã số hồ sơ phía trên thẻ -->
-                    <div class="px-5 pt-4 pb-2.5 flex items-center justify-between font-mono text-[10px] tracking-[0.22em] text-mist">
+                    <div class="px-3 sm:px-5 pt-3 sm:pt-4 pb-2 sm:pb-2.5 flex items-center justify-between font-mono text-[9px] sm:text-[10px] tracking-[0.18em] sm:tracking-[0.22em] text-mist">
                         <span class="text-ivory/90 font-semibold">${escapeHtml(person.code)}</span>
                         <span class="w-1.5 h-1.5 rounded-full bg-ivory/40 group-hover:bg-ivory transition"></span>
                     </div>
 
                     <!-- Khung ảnh chân dung đen trắng bo góc -->
-                    <div class="px-3.5">
+                    <div class="px-2 sm:px-3.5">
                         <div class="relative aspect-[4/5] w-full rounded-3xl overflow-hidden bg-void border border-borderNoir/60">
                             <img 
                                 src="${person.image}" 
@@ -589,18 +595,18 @@
                     </div>
 
                     <!-- Tên / Mật danh & Thông tin / Dấu ấn -->
-                    <div class="p-5 flex-1 flex flex-col justify-between">
+                    <div class="p-3 sm:p-5 flex-1 flex flex-col justify-between">
                         <div>
-                            <h4 class="text-base sm:text-lg font-bold text-ivory tracking-tight group-hover:text-white transition">
+                            <h4 class="text-sm sm:text-lg font-bold text-ivory tracking-tight leading-snug group-hover:text-white transition">
                                 ${escapeHtml(person.name)}
                             </h4>
-                            <p class="text-xs text-mist mt-2 leading-relaxed line-clamp-3">
+                            <p class="hidden sm:block text-xs text-mist mt-2 leading-relaxed line-clamp-3">
                                 ${escapeHtml(person.info)}
                             </p>
                         </div>
 
-                        <div class="mt-4 pt-3 border-t border-borderNoir/70 flex items-center justify-between font-mono text-[10px] text-mist">
-                            <span>TRẠNG THÁI: KÍN</span>
+                        <div class="mt-3 sm:mt-4 pt-2 sm:pt-3 border-t border-borderNoir/70 flex items-center justify-between font-mono text-[9px] sm:text-[10px] text-mist">
+                            <span class="hidden sm:inline">TRẠNG THÁI: KÍN</span>
                             <span class="text-ivory group-hover:translate-x-1 transition-transform">
                                 XEM HỒ SƠ →
                             </span>
@@ -768,6 +774,26 @@
             const modal = document.getElementById('detailModal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
+        }
+
+        // Chia sẻ link riêng của hồ sơ qua các app (Zalo, Messenger...), không có thì sao chép link
+        async function shareDossier() {
+            if (!current) return;
+            const url = location.origin + location.pathname + '#' + encodeURIComponent(current.id);
+            if (navigator.share) {
+                try { await navigator.share({ title: 'The List', text: current.name + ' — The List', url }); return; }
+                catch (e) { if (e && e.name === 'AbortError') return; }
+            }
+            try { await navigator.clipboard.writeText(url); showToast('Đã sao chép link hồ sơ.'); }
+            catch (e) { window.prompt('Sao chép link hồ sơ:', url); }
+        }
+
+        function openFromHash() {
+            if (hashHandled) return;
+            hashHandled = true;
+            let id = '';
+            try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) {}
+            if (id && dossiers.some(p => p.id === id)) { unlockArchive(); openDetailModal(id); }
         }
 
         function closeDetailModal() {

@@ -2,6 +2,13 @@
 <html lang="vi">
 <head>
 <title>The List</title>
+<meta name="description" content="Danh sách hồ sơ riêng tư, chỉ chủ trang được đăng.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The List">
+<meta property="og:description" content="Danh sách hồ sơ riêng tư, chỉ chủ trang được đăng.">
+<meta property="og:url" content="https://thelist-vn.web.app/">
+<meta property="og:image" content="https://thelist-vn.web.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-F45B5B85D3"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','G-F45B5B85D3');</script>
 <meta charset="utf-8">
@@ -254,6 +261,7 @@
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 font-mono text-[11px] text-mist">
                 <p>THE LIST — VIETNAM EXCLUSIVE ARCHIVE.</p>
                 <div class="flex items-center gap-5">
+                    <span id="statsLine" hidden class="font-mono text-[10px] tracking-widest uppercase text-mist"></span>
                     <button id="authBtn" onclick="toggleAuth()" class="hover:text-ivory transition">CHỦ TRANG ĐĂNG NHẬP</button>
                     <button onclick="lockArchive()" class="hover:text-ivory transition flex items-center gap-1.5">
                         <svg class="ico text-[10px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> KHÓA CỔNG VÀO
@@ -475,7 +483,31 @@
         const str = s => typeof s === 'string' ? s : '';
         const safeImg = s => str(s).startsWith('data:image/jpeg;base64,') && !/["'<>\s]/.test(s) ? s : '';
 
-        let auth = null, fb = null, hashHandled = false;
+        let auth = null, fb = null, hashHandled = false, statsOff = null;
+
+        // Đếm lượt truy cập (tổng lượt và số máy). Chỉ chủ trang đọc được con số này.
+        function deviceId() {
+            try {
+                let id = localStorage.getItem('thelist_device');
+                if (!id) {
+                    id = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
+                    localStorage.setItem('thelist_device', id);
+                }
+                return id;
+            } catch (e) { return ''; }
+        }
+
+        async function trackVisit(F, store) {
+            try {
+                await F.setDoc(F.doc(store, 'stats', 'site'), { visits: F.increment(1) }, { merge: true });
+            } catch (e) { return; }
+            const id = deviceId();
+            if (!id) return;
+            try {
+                await F.setDoc(F.doc(store, 'devices', id), { seen: F.serverTimestamp() });
+                await F.setDoc(F.doc(store, 'stats', 'site'), { devices: F.increment(1) }, { merge: true });
+            } catch (e) { /* máy này đã được đếm trước đó */ }
+        }
 
         async function connect() {
             const fail = () => { loadState = 'failed'; renderDossiers(); };
@@ -497,9 +529,16 @@
                     isOwner = !!user && user.uid === OWNER_UID;
                     document.querySelectorAll('[data-owner]').forEach(el => el.hidden = !isOwner);
                     document.getElementById('authBtn').textContent = user ? 'ĐĂNG XUẤT' : 'CHỦ TRANG ĐĂNG NHẬP';
+                    const line = document.getElementById('statsLine');
+                    line.hidden = !isOwner;
+                    if (isOwner && !statsOff) statsOff = F.onSnapshot(F.doc(store, 'stats', 'site'), snap => {
+                        const d = snap.data() || {};
+                        line.textContent = 'Lượt truy cập: ' + (d.visits || 0) + ' · Số máy: ' + (d.devices || 0);
+                    }, () => {});
                     if (!isOwner) { closeAddModal(); closeDetailModal(); }
                     renderDossiers();
                 });
+                trackVisit(F, store);
                 F.onSnapshot(F.query(F.collection(store, 'profiles'), F.orderBy('createdAt', 'asc')), snap => {
                     let last = 0;
                     dossiers = snap.docs.map(d => {
